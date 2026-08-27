@@ -48,7 +48,7 @@ jobs:
           cp packaging/pancakeium.desktop "$PKG_ROOT/usr/share/applications/"
           cp packaging/logo.png "$PKG_ROOT/usr/share/icons/hicolor/scalable/apps/${APP_NAME}.png"
 
-          sed "s/VERSION_PLACEHOLDER/${VERSION}/" packaging/debian/control > "$PKG_ROOT/DEBIAN/control"
+          sed "s/VERSION_PLACEHOLDER/${VERSION}/" packaging/control > "$PKG_ROOT/DEBIAN/control"
 
           dpkg-deb --build --root-owner-group "$PKG_ROOT" "${APP_NAME}_${VERSION}_amd64.deb"
 
@@ -66,7 +66,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y lua5.1 lua-lgi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 \
-            wget file
+            wget file libfuse2t64 || sudo apt-get install -y libfuse2
 
       - name: Download appimagetool
         run: |
@@ -99,49 +99,6 @@ jobs:
         with:
           name: appimage
           path: "${{ env.APP_NAME }}-*.AppImage"
-          if-no-files-found: warn
-
-  windows-exe:
-    runs-on: windows-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-lua
-            mingw-w64-x86_64-lua-lgi
-            mingw-w64-x86_64-gtk3
-            mingw-w64-x86_64-webkit2gtk3
-            mingw-w64-x86_64-luarocks
-
-      - name: Assemble bundle
-        shell: msys2 {0}
-        run: |
-          VERSION="${GITHUB_REF_NAME:-dev}"
-          OUT="pancakeium-windows"
-          mkdir -p "$OUT"
-          cp main.lua config.lua url.lua ui.lua "$OUT/"
-
-          cat > "$OUT/pancakeium.bat" <<'EOF'
-          @echo off
-          setlocal
-          set SCRIPT_DIR=%~dp0
-          lua "%SCRIPT_DIR%main.lua" %*
-          EOF
-
-          echo "NOTE: This bundle expects an MSYS2 MINGW64 environment" > "$OUT/README-WINDOWS.txt"
-          echo "(or a bundled copy of its GTK3/WebKit2GTK/Lua DLLs) to run." >> "$OUT/README-WINDOWS.txt"
-
-           zip -r "${OUT}.zip" "$OUT"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-bundle
-          path: pancakeium-windows.zip
           if-no-files-found: warn
 
   macos-app:
