@@ -44,7 +44,7 @@ jobs:
           mkdir -p "$PKG_ROOT/usr/share/icons/hicolor/scalable/apps"
 
           cp main.lua config.lua url.lua ui.lua "$PKG_ROOT/usr/share/${APP_NAME}/"
-          install -m 755 packaging/debian/pancakeium.sh "$PKG_ROOT/usr/bin/${APP_NAME}"
+          install -m 755 packaging/pancakeium.sh "$PKG_ROOT/usr/bin/${APP_NAME}"
           cp packaging/pancakeium.desktop "$PKG_ROOT/usr/share/applications/"
           cp packaging/logo.png "$PKG_ROOT/usr/share/icons/hicolor/scalable/apps/${APP_NAME}.png"
 
