@@ -81,7 +81,7 @@ jobs:
 
           cp main.lua config.lua url.lua ui.lua "$APPDIR/usr/share/${APP_NAME}/"
           cp packaging/pancakeium.desktop "$APPDIR/${APP_NAME}.desktop"
-          cp packaging/pancakeium.svg "$APPDIR/${APP_NAME}.svg"
+          cp packaging/logo.png "$APPDIR/${APP_NAME}.png"
 
           cat > "$APPDIR/AppRun" <<'EOF'
           #!/bin/sh
