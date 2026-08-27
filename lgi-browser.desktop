@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Pancakeium
+Comment=Minimal web browser built with Lua, LGI, GTK3 and WebKit2
+Exec=pancakeium %u
+Icon=logo
+Terminal=false
+Type=Application
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;

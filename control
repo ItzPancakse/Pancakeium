@@ -1,0 +1,10 @@
+Package: Pancakeium
+Version: 1.0 (maple syrup)
+Section: web
+Priority: optional
+Architecture: amd64
+Depends: lua5.1, lua-lgi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Maintainer: Pancakse <me@pancake.dev>
+Description: Minimal web browser built with Lua, LGI, GTK3 and WebKit2
+ A small experimental web browser written in Lua using LGI bindings
+ to GTK3 and WebKit2GTK.

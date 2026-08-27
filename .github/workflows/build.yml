@@ -1,0 +1,197 @@
+name: Build packages
+
+on:
+  workflow_dispatch: {}
+
+env:
+  APP_NAME: Pancakeium
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build tarball
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          STAGE="${APP_NAME}-${VERSION}"
+          mkdir -p "$STAGE"
+          cp main.lua config.lua url.lua ui.lua "$STAGE"/
+          cp -r packaging "$STAGE"/ 2>/dev/null || true
+          tar czf "${APP_NAME}-${VERSION}-src.tar.gz" "$STAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: "${{ env.APP_NAME }}-*-src.tar.gz"
+
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build .deb
+        run: |
+          VERSION="${GITHUB_REF_NAME:-0.0.0}"
+          VERSION="${VERSION#v}"
+          PKG_ROOT="pkgroot"
+
+          mkdir -p "$PKG_ROOT/DEBIAN"
+          mkdir -p "$PKG_ROOT/usr/share/${APP_NAME}"
+          mkdir -p "$PKG_ROOT/usr/bin"
+          mkdir -p "$PKG_ROOT/usr/share/applications"
+          mkdir -p "$PKG_ROOT/usr/share/icons/hicolor/scalable/apps"
+
+          cp main.lua config.lua url.lua ui.lua "$PKG_ROOT/usr/share/${APP_NAME}/"
+          install -m 755 packaging/debian/pancakeiu.sh "$PKG_ROOT/usr/bin/${APP_NAME}"
+          cp packaging/pancakeium.desktop "$PKG_ROOT/usr/share/applications/"
+          cp packaging/pancakeium.svg "$PKG_ROOT/usr/share/icons/hicolor/scalable/apps/${APP_NAME}.svg"
+
+          sed "s/VERSION_PLACEHOLDER/${VERSION}/" packaging/debian/control > "$PKG_ROOT/DEBIAN/control"
+
+          dpkg-deb --build --root-owner-group "$PKG_ROOT" "${APP_NAME}_${VERSION}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: "${{ env.APP_NAME }}_*_amd64.deb"
+
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 lua-lgi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 \
+            wget file
+
+      - name: Download appimagetool
+        run: |
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+
+      - name: Assemble AppDir
+        run: |
+          APPDIR="${APP_NAME}.AppDir"
+          mkdir -p "$APPDIR/usr/share/${APP_NAME}"
+          mkdir -p "$APPDIR/usr/bin"
+
+          cp main.lua config.lua url.lua ui.lua "$APPDIR/usr/share/${APP_NAME}/"
+          cp packaging/pancakeium.desktop "$APPDIR/${APP_NAME}.desktop"
+          cp packaging/pancakeium.svg "$APPDIR/${APP_NAME}.svg"
+
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec lua5.1 "$HERE/usr/share/pancakeium/main.lua" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun"
+
+      - name: Build AppImage
+        run: |
+          ./appimagetool "${APP_NAME}.AppDir" "${APP_NAME}-x86_64.AppImage" || \
+            echo "::warning::AppImage build failed — see logs. Linux host GTK3/WebKit2GTK bundling is limited."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: "${{ env.APP_NAME }}-*.AppImage"
+          if-no-files-found: warn
+
+  windows-exe:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-lua
+            mingw-w64-x86_64-lua-lgi
+            mingw-w64-x86_64-gtk3
+            mingw-w64-x86_64-webkit2gtk3
+            mingw-w64-x86_64-luarocks
+
+      - name: Assemble bundle
+        shell: msys2 {0}
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          OUT="pancakeium-windows"
+          mkdir -p "$OUT"
+          cp main.lua config.lua url.lua ui.lua "$OUT/"
+
+          cat > "$OUT/pancakeium.bat" <<'EOF'
+          @echo off
+          setlocal
+          set SCRIPT_DIR=%~dp0
+          lua "%SCRIPT_DIR%main.lua" %*
+          EOF
+
+          echo "NOTE: This bundle expects an MSYS2 MINGW64 environment" > "$OUT/README-WINDOWS.txt"
+          echo "(or a bundled copy of its GTK3/WebKit2GTK/Lua DLLs) to run." >> "$OUT/README-WINDOWS.txt"
+
+           zip -r "${OUT}.zip" "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundle
+          path: pancakeium-windows.zip
+          if-no-files-found: warn
+
+  macos-app:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install deps via Homebrew
+        run: |
+          brew install lua luarocks gtk+3 webkitgtk gobject-introspection pkg-config || true
+
+      - name: Build lgi from source
+        run: |
+          luarocks install lgi || echo "::warning::lgi failed to build on macOS — this target is best-effort."
+
+      - name: Assemble .app bundle
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          APP="${APP_NAME}.app"
+          mkdir -p "$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/Resources"
+
+          cp main.lua config.lua url.lua ui.lua "$APP/Contents/Resources/"
+
+          cat > "$APP/Contents/MacOS/${APP_NAME}" <<'EOF'
+          #!/bin/sh
+          DIR="$(cd "$(dirname "$0")/../Resources" && pwd)"
+          exec lua "$DIR/main.lua" "$@"
+          EOF
+          chmod +x "$APP/Contents/MacOS/${APP_NAME}"
+
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>${APP_NAME}</string>
+            <key>CFBundleExecutable</key><string>${APP_NAME}</string>
+            <key>CFBundleIdentifier</key><string>studio.syrup.${APP_NAME}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict>
+          </plist>
+          EOF
+
+          zip -r "${APP_NAME}-macos.zip" "$APP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: "${{ env.APP_NAME }}-macos.zip"
+          if-no-files-found: warn
